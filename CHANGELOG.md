@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.3](https://github.com/sealad886/camofox-mcp/compare/v0.1.2...v0.1.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **license:** correct copyright holder name ([686b5a2](https://github.com/sealad886/camofox-mcp/commit/686b5a29e40133812dd79481cd65607484678e2a))
+* **license:** correct copyright holder name ([#12](https://github.com/sealad886/camofox-mcp/issues/12)) ([b3c0167](https://github.com/sealad886/camofox-mcp/commit/b3c016725b61dc25151794c440221bc46b000fcc))
+* **release:** handle npm processing and PR finalization ([#9](https://github.com/sealad886/camofox-mcp/issues/9)) ([26968cb](https://github.com/sealad886/camofox-mcp/commit/26968cb4bc86cfb727a73876aab9e8491ada4a46))
+* **release:** recover npm visibility and PR finalization ([26968cb](https://github.com/sealad886/camofox-mcp/commit/26968cb4bc86cfb727a73876aab9e8491ada4a46))
+* **release:** recover npm visibility and PR finalization ([2aedc39](https://github.com/sealad886/camofox-mcp/commit/2aedc39fe97753fda67cc40797e183eabacb0b55))
+
 ## [0.1.2](https://github.com/sealad886/camofox-mcp/compare/v0.1.1...v0.1.2) (2026-11-11)
 
 
