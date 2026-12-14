@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/sealad886/camofox-mcp/compare/v0.1.4...v0.1.5) (2026-12-14)
+
+
+### Features
+
+* **plugin:** provision the matching npm client on first launch ([f0d0639](https://github.com/sealad886/camofox-mcp/commit/f0d0639d3dbea2bbe6cab625230c979a8d1fcf9b))
+
 ## [0.1.4](https://github.com/sealad886/camofox-mcp/compare/v0.1.3...v0.1.4) (2026-12-14)
 
 
