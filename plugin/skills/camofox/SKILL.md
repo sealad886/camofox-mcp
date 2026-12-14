@@ -19,15 +19,12 @@ Inspect the user's target URL and requested actions, the installed tool schemas,
 
 ### First use
 
-Node.js 22 or newer and npm must already be available. Run the plugin's setup script through the host's terminal tool:
-
-```sh
-node "<plugin-root>/scripts/setup.mjs"
-```
-
-Replace `<plugin-root>` with this installed plugin's absolute directory. Setup installs the pinned npm client, upstream Camofox, and required browser components into private user storage. It may download substantial browser assets. Reuse existing successful setup; do not reinstall on each task. On Linux, follow setup diagnostics for missing operating-system browser libraries rather than using sudo automatically.
-
-The MCP launcher only connects or starts already-installed components; it never installs packages or downloads a browser during MCP initialization. If tools report missing components, run setup, then retry the tool. After setup, restart/reconnect the MCP connection if the host previously failed to start it.
+Node.js 22 or newer and npm must already be available. The marketplace launcher
+installs its exact npm client on the first MCP connection. The first managed
+browser operation provisions the pinned upstream server and browser engine when
+needed. Tool discovery and settings are available before the browser download.
+On Linux, follow diagnostics for missing operating-system browser libraries.
+Keep setup commands for repair and troubleshooting.
 
 ### Browsing
 

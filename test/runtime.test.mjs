@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, copyFile, readFile, rm, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, copyFile, readFile, rm, access, readdir } from 'node:fs/promises';
 import os from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { loadConfig, UPSTREAM_VERSION } from '../src/config.mjs';
 import { ensureRuntime, runtimeStatus, setupRuntime, uninstallRuntime } from '../src/runtime.mjs';
@@ -18,7 +19,7 @@ async function fixture(t, mode) {
   await copyFile(new URL('./fixtures/runtime-child.mjs', import.meta.url), path.join(source, 'server.mjs'));
   await writeFile(path.join(source, 'package.json'), JSON.stringify({name:'@askjo/camofox-browser',version:UPSTREAM_VERSION}));
   await driverFixture(source);
-  return loadConfig({CAMOFOX_MCP_HOME:home,CAMOFOX_SERVER_ENTRY:path.join(source,'server.mjs'),CAMOFOX_MCP_STARTUP_TIMEOUT_MS:'1000',PROXY_CITY: mode || ''});
+  return loadConfig({CAMOFOX_MCP_HOME:home,CAMOFOX_SERVER_ENTRY:path.join(source,'server.mjs'),CAMOFOX_MCP_STARTUP_TIMEOUT_MS:'5000',PROXY_CITY: mode || ''});
 }
 
 test('managed lifecycle starts once, uses private settings and stops its child', async t => {
@@ -176,4 +177,88 @@ test('setup pins the tested browser protocol driver in npm overrides', async t=>
   };
   await setupRuntime(config,{runCommand,verifyBrowser:false});
   assert.equal((await runtimeStatus(config)).driverVersion,'1.58.2');
+});
+
+test('provision launches a missing managed backend and concurrent callers share its install', async t => {
+  const config = await fixture(t,'verify-setup');
+  delete config.serverEntry;
+  config.discoverSystem = false;
+  let installs = 0;
+  const provision = {runCommand: async (command,args,options) => {
+    if (!args.includes('install')) return;
+    installs++;
+    await writeManagedFixture(options.cwd);
+  }};
+  const results = await Promise.allSettled([ensureRuntime(config,{provision}),ensureRuntime({...config},{provision})]);
+  for (const result of results) if (result.status === 'fulfilled') t.after(() => result.value.close());
+  for (const result of results) {
+    assert.equal(result.status,'fulfilled',result.reason?.stack);
+    assert.equal((await (await fetch(`${result.value.baseUrl}/health`)).json()).engine,'camoufox');
+  }
+  assert.equal(installs,1);
+});
+
+test('provision verifies the new runtime before replacing an older owned runtime', async t => {
+  const config = await fixture(t,'verify-setup');
+  delete config.serverEntry;
+  config.discoverSystem = false;
+  const oldRuntime = path.join(config.home,'runtime');
+  const previous = '1.0.0';
+  await writeManagedFixture(oldRuntime,previous);
+  const marker = path.join(oldRuntime,'.camofox-mcp-owned.json');
+  await writeFile(marker,JSON.stringify({package:'@askjo/camofox-browser',version:previous}));
+  const savedProfile = path.join(config.home,'profiles','profile');
+  await mkdir(path.dirname(savedProfile));
+  await writeFile(savedProfile,'preserved');
+  const provision = {runCommand: async (command,args,options) => {
+    if (args.includes('install')) return writeManagedFixture(options.cwd);
+    throw new Error('download failed');
+  }};
+  await assert.rejects(ensureRuntime(config,{provision}),/download failed/);
+  assert.equal(JSON.parse(await readFile(marker,'utf8')).version,previous);
+  provision.runCommand = async (command,args,options) => {
+    if (args.includes('install')) await writeManagedFixture(options.cwd);
+  };
+  const runtime = await ensureRuntime(config,{provision});
+  t.after(() => runtime.close());
+  assert.equal(JSON.parse(await readFile(marker,'utf8')).version,UPSTREAM_VERSION);
+  assert.equal(await readFile(savedProfile,'utf8'),'preserved');
+});
+
+async function writeManagedFixture(directory, version = UPSTREAM_VERSION) {
+  const root = path.join(directory,'node_modules','@askjo','camofox-browser');
+  await mkdir(root,{recursive:true});
+  await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version}));
+  await driverFixture(root);
+  await copyFile(new URL('./fixtures/runtime-child.mjs',import.meta.url),path.join(root,'server.js'));
+}
+
+test('cancelled automatic setup stops its npm process and releases the mutation lock', {skip: process.platform === 'win32'}, async t => {
+  const config = await fixture(t);
+  delete config.serverEntry;
+  config.discoverSystem = false;
+  const bin = path.join(config.home,'bin');
+  await mkdir(bin);
+  await writeFile(path.join(bin,'npm'), '#!/bin/sh\nprintf "%s" "$$" > "$CAMOFOX_PROFILE_DIR/npm-test-pid"\nexec /bin/sleep 30\n', {mode:0o700});
+  const pathBefore = process.env.PATH;
+  process.env.PATH = bin + path.delimiter + pathBefore;
+  t.after(() => { process.env.PATH = pathBefore; });
+  const setup = new AbortController();
+  t.after(() => setup.abort());
+  const installing = ensureRuntime(config,{provision:{signal:setup.signal}});
+  const rejected = assert.rejects(installing, {name:'AbortError'});
+  let pid;
+  try {
+    for (let attempt=0; attempt<200 && !pid; attempt++) {
+      try { pid = Number(await readFile(path.join(config.home,'profiles','npm-test-pid'),'utf8')); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; await delay(10); }
+    }
+    assert(pid, 'the npm child must start before cancellation');
+  } finally {
+    setup.abort();
+    await rejected;
+  }
+  assert.throws(() => process.kill(pid, 0), {code:'ESRCH'});
+  await assert.rejects(access(path.join(config.home,'.runtime-lock')), {code:'ENOENT'});
+  assert(!(await readdir(config.home)).some(name=>name.startsWith('.runtime-stage-')));
 });

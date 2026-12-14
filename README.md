@@ -25,11 +25,14 @@ codex plugin marketplace add sealad886/sealad886-codex-marketplace --ref main
 codex plugin add camofox-mcp@sealad886-codex-marketplace
 ```
 
-Then ask your agent:
-
-> Set up Camofox and check browser health.
-
-When the client first connects after plugin installation or update, the plugin installs its exact matching CLI version from npm into private storage. Later connections reuse that copy. A global CLI installation is optional. The setup skill prepares the pinned server and browser engine for managed browsing. If the first MCP connection fails, reconnect after restoring access to the npm registry.
+On the first MCP connection after a marketplace install or update, the plugin
+installs the matching CLI from npm into private storage. In managed mode, the
+first browser operation installs the pinned AskJo package and browser components
+when needed. Settings and tool discovery are available before the browser
+download. Later connections reuse the installed components. Node.js 22 or newer
+and npm are prerequisites. On macOS, the plugin can locate standalone Node and
+npm in the standard Homebrew directories when started by a desktop app. A
+global Camofox installation is optional.
 
 The plugin includes browsing guidance, setup and launch scripts, and stdio MCP configuration. Its source lives in [`plugin/`](plugin/).
 
@@ -40,10 +43,9 @@ claude plugin marketplace add sealad886/sealad886-codex-marketplace
 claude plugin install camofox-mcp@sealad886-codex-marketplace
 ```
 
-Start a fresh session and invoke `/camofox-mcp:camofox`. It uses the same setup
-skill, exact npm client version and stdio runtime as the Codex plugin. No browser
-download occurs during MCP discovery. The marketplace keeps the existing GitHub
-Copilot catalog and portable package alongside the Claude metadata.
+Start a fresh session and invoke `/camofox-mcp:camofox`. Claude Code uses the
+same automatic npm provisioning and stdio runtime as Codex and GitHub Copilot.
+The browser download begins with the first managed browser operation.
 
 ### Connect another MCP client
 
@@ -99,10 +101,14 @@ If startup is interrupted, `status` reports stale state and preserves `service.j
 
 ### Upgrade an existing managed runtime
 
-When a plugin update changes the upstream pin, stop any running managed service
-with `camofox-mcp stop` and close active Camofox sessions. Run
-`camofox-mcp uninstall` to remove the previous owned runtime, then run
-`camofox-mcp setup` for the new pin and reconnect MCP. Uninstall preserves saved
+After a marketplace update, the first managed browser operation installs and
+verifies the new pinned version before replacing an older owned runtime. Profiles,
+settings, and artifacts remain in private storage. If you explicitly started a
+background service, the plugin continues to use it while it runs. Stop that
+service and close its browser sessions when you want to move to the new pin.
+
+For a standalone CLI installation, stop the old service, run
+`camofox-mcp uninstall` and then `camofox-mcp setup`. Uninstall preserves saved
 profiles, settings, and artifacts.
 
 ### Connect an existing Camofox server

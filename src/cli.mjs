@@ -14,14 +14,14 @@ async function main() {
   if (['--help', '-h', 'help'].includes(command)) { process.stdout.write(help); return; }
   if (command === '--version') { process.stdout.write(`${version}\n`); return; }
   if (!['setup', 'serve', 'start', 'stop', 'status', 'doctor', 'upgrade', 'uninstall'].includes(command)) throw new Error(`Unknown command: ${command}`);
-  const allowed = command === 'start' ? ['--foreground'] : command === 'doctor' ? ['--browser'] : [];
+  const allowed = command === 'start' ? ['--foreground'] : command === 'doctor' ? ['--browser'] : command === 'serve' ? ['--provision'] : [];
   if (args.some(arg => !allowed.includes(arg)) || new Set(args).size !== args.length) throw new Error(`Unknown option for ${command}`);
   const env = process.env;
   const config = loadConfig(['serve', 'start'].includes(command)
     ? settingsEnvironment(env, loadSavedSettings(configHome(env))) : env);
   const output = value => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
   if (command === 'serve') {
-    await serve(config, { settingsEnv: env });
+    await serve(config, { settingsEnv: env, provision: args.includes('--provision') });
     return;
   }
   if (command === 'setup' || command === 'upgrade') {
