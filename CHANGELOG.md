@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.6](https://github.com/sealad886/camofox-mcp/compare/v0.1.5...v0.1.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **runtime:** pin Camofox browser 1.19.0 ([2da6f06](https://github.com/sealad886/camofox-mcp/commit/2da6f0671925e38843d45016f8a5325dec396085))
+
+Existing managed installs can replace the older runtime using the [upgrade
+steps](README.md#upgrade-an-existing-managed-runtime), which preserve profiles,
+settings, and artifacts.
+
 ## [0.1.5](https://github.com/sealad886/camofox-mcp/compare/v0.1.4...v0.1.5) (2026-12-14)
 
 
