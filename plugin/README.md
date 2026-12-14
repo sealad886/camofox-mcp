@@ -13,8 +13,8 @@ claude plugin install camofox-mcp@sealad886-codex-marketplace
 
 Start a fresh session and invoke `/camofox-mcp:camofox`. Claude Code loads the
 same skill and runtime as Codex and GitHub Copilot. Node.js 22+ and the setup
-prerequisites below apply in every client. Run setup only when its browser and
-npm downloads are authorized; installation alone does not grant tool permissions.
+prerequisites below apply in every client. Installation alone does not grant
+tool permissions.
 
 The Claude manifest resolves the launcher through `${CLAUDE_PLUGIN_ROOT}` so the
 server can start from any working directory. The first MCP connection after
@@ -29,14 +29,17 @@ codex plugin add camofox-mcp@sealad886-codex-marketplace
 ```
 
 On the first MCP connection after installation or update, the plugin fetches its
-exact matching npm client automatically. Open **Camofox Browser → Settings**
-after MCP connects. For managed browsing, ask **“Set up Camofox and check
-browser health.”** The [Camofox skill](skills/camofox/SKILL.md) runs the setup
-script to prepare the pinned server and browser engine. If setup reports an
-older managed runtime, follow the [runtime upgrade steps](https://github.com/sealad886/camofox-mcp#upgrade-an-existing-managed-runtime)
-to replace it and keep saved profiles and artifacts.
+exact matching npm client automatically. Open **Camofox Browser → Settings** on
+the plugin’s detail page after MCP connects. The first managed browser operation
+installs the pinned AskJo npm package and browser components when needed. The
+[Camofox skill](skills/camofox/SKILL.md) covers browser use and troubleshooting.
 
-Node.js 22 or newer and npm are required. Managed setup supports macOS and Linux; Linux needs Firefox-compatible system libraries. Windows clients can connect to an existing Camofox service. Initial setup downloads several hundred megabytes and may need native build tools when no SQLite prebuilt binary is available.
+Node.js 22 or newer and npm are required. On macOS the launcher can find them in
+the standard Homebrew directories when started by a desktop app. Managed browsing
+supports macOS and Linux. Linux needs Firefox-compatible system libraries.
+Windows clients can connect to an existing Camofox service. The first managed
+browser operation can download several hundred megabytes and may need native
+build tools when a SQLite prebuilt binary is unavailable.
 
 ## Try it
 

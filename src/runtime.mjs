@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { access, chmod, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,7 +43,7 @@ async function resolveEntry(config) {
       if (await compatible(entry)) return entry;
     }
   }
-  throw new Error('Camofox runtime is missing. Run camofox-mcp setup before starting MCP.');
+  throw Object.assign(new Error('Camofox runtime is missing. Run camofox-mcp setup before starting MCP.'), {code:'CAMOFOX_RUNTIME_MISSING'});
 }
 
 async function privateDirectories(config) {
@@ -154,19 +154,22 @@ async function terminate(child) {
 export async function ensureRuntime(config, options = {}) {
   if (config.mode === 'connect') return { baseUrl: config.baseUrl, accessKey: config.accessKey, apiKey: config.apiKey, adminKey: config.adminKey, owned: false, close: async () => {} };
   if (pending.has(config)) return pending.get(config);
-  const operation = startManaged(config, options);
+  const operation = options.provision ? startProvisioned(config, options) : startManaged(config, options);
   pending.set(config, operation);
   try { return await operation; } catch (error) { pending.delete(config); throw error; }
 }
 
 async function acquireRuntimeLease(config, {_setupVerification = false} = {}) {
+  const lock = path.join(config.home,'.runtime-lock');
+  const blocked = () => runtimeLocked('Runtime setup/uninstall is active. Wait for the mutation lock to clear before starting a browser.');
   const directory = path.join(config.home,'leases');
   await mkdir(directory,{recursive:true,mode:0o700});
+  if (!_setupVerification && await exists(lock)) throw blocked();
   const lease = path.join(directory,randomUUID());
   await mkdir(lease,{mode:0o700});
   try {
     await writeFile(path.join(lease,'owner.json'),JSON.stringify({identity:'camofox-mcp',createdAt:new Date().toISOString()}),{mode:0o600});
-    if (!_setupVerification && await exists(path.join(config.home,'.runtime-lock'))) throw new Error('Runtime setup/uninstall is active. Wait for the mutation lock to clear before starting a browser.');
+    if (!_setupVerification && await exists(lock)) throw blocked();
     return () => rm(lease,{recursive:true,force:true});
   } catch (error) { await rm(lease,{recursive:true,force:true}); throw error; }
 }
@@ -176,6 +179,26 @@ async function assertNoRuntimeLeases(config) {
   let leases;
   try { leases = await readdir(directory); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
   if (leases.length) throw new Error(`Runtime lease blocks setup/uninstall (${leases.length} active or interrupted owner). Close the owning runtime. For crash recovery, verify no browser is active and preserve then move the stale lease directories from ${directory}; no PID-based recovery is attempted.`);
+}
+
+async function startProvisioned(config, options) {
+  const deadline = Date.now() + 300_000;
+  const { signal } = options.provision;
+  for (;;) {
+    signal?.throwIfAborted();
+    try {
+      try { await resolveEntry(config); }
+      catch (error) {
+        if (error.code !== 'CAMOFOX_RUNTIME_MISSING') throw error;
+        await setupRuntime(config,{...options.provision,automatic:true});
+      }
+      signal?.throwIfAborted();
+      return await startManaged(config,options);
+    } catch (error) {
+      if (error.code !== 'CAMOFOX_RUNTIME_LOCKED' || Date.now() >= deadline) throw error;
+      await delay(250, undefined, { signal });
+    }
+  }
 }
 
 async function startManaged(config, options) {
@@ -235,10 +258,23 @@ async function launchManaged(config) {
   }
 }
 
-async function runProcess(command, args, options) {
-  const child = spawn(command, args, {...options, stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true});
-  const [code] = await once(child, 'exit');
+async function runProcess(command, args, { signal, ...options }) {
+  signal?.throwIfAborted();
+  const child = spawn(command, args, {
+    ...options, stdio: ['ignore', 'ignore', 'ignore'], detached: process.platform !== 'win32', windowsHide: true,
+  });
+  let code;
+  try { [code] = await once(child, 'exit', { signal }); }
+  catch (error) {
+    if (!signal?.aborted) throw error;
+    await terminate(child);
+    throw signal.reason;
+  }
   if (code !== 0) throw new Error(`Runtime setup command failed (${path.basename(command)}, exit ${code}). Check Node >=22, npm, network access and native build prerequisites; rerun setup.`);
+}
+
+function runtimeLocked(message) {
+  return Object.assign(new Error(message),{code:'CAMOFOX_RUNTIME_LOCKED'});
 }
 
 async function mutationLock(config, operation) {
@@ -246,20 +282,20 @@ async function mutationLock(config, operation) {
   const lock = path.join(config.home, '.runtime-lock');
   try { await mkdir(lock, {mode: 0o700}); }
   catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Runtime setup/uninstall already locked. Wait for the other command; after an interrupted setup, verify no setup is running then remove .runtime-lock and retry.');
+    if (error.code === 'EEXIST') throw runtimeLocked('Runtime setup/uninstall already locked. Wait for the other command; after an interrupted setup, verify no setup is running then remove .runtime-lock and retry.');
     throw error;
   }
-  try { await assertNoRuntimeLeases(config); return await operation(); } finally { await rm(lock, {recursive: true, force: true}); }
+  try { return await operation(); } finally { await rm(lock, {recursive: true, force: true}); }
 }
 
-async function verifyBrowser(config) {
+async function verifyBrowser(config, signal) {
   const runtime = await ensureRuntime(config,{_setupVerification:true});
   let tabId;
   try {
     const response = await fetch(`${runtime.baseUrl}/tabs`, {
       method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${runtime.accessKey}`},
       body: JSON.stringify({userId: config.userId, sessionKey: config.sessionKey, url: `${runtime.baseUrl}/health`}),
-      signal: AbortSignal.timeout(config.requestTimeoutMs), redirect: 'error',
+      signal: AbortSignal.any([AbortSignal.timeout(config.requestTimeoutMs), ...(signal ? [signal] : [])]), redirect: 'error',
     });
     const body = await response.json().catch(()=>({error:'Runtime returned an invalid JSON response'}));
     if (!response.ok || !(body.tabId || body.id)) {
@@ -273,16 +309,22 @@ async function verifyBrowser(config) {
   }
 }
 
-export async function setupRuntime(config, {runCommand = runProcess, verifyBrowser: verify = true, onProgress} = {}) {
+export async function setupRuntime(config, {runCommand = runProcess, verifyBrowser: verify = true, onProgress, automatic = false, signal} = {}) {
   const progress = onProgress || (message => { if (runCommand === runProcess) process.stderr.write(`[camofox-mcp setup] ${message}\n`); });
   if (config.mode === 'connect') throw new Error('Connect mode uses an existing server; unset CAMOFOX_BASE_URL to install a managed runtime.');
   if (process.platform === 'win32') throw new Error('Managed setup supports macOS and Linux. On Windows, use CAMOFOX_BASE_URL with an existing Camofox service.');
+  const budget = AbortSignal.timeout(600_000);
+  const setupSignal = signal ? AbortSignal.any([signal, budget]) : budget;
+  setupSignal.throwIfAborted();
   await privateDirectories(config);
   return mutationLock(config, async () => {
+    setupSignal.throwIfAborted();
     progress('Checking upstream server and tested browser driver');
     let entry;
     if (config.serverEntry) entry = await resolveEntry(config);
     else { try { entry = await resolveEntry(config); } catch {} }
+    if (automatic && entry) return;
+    await assertNoRuntimeLeases(config);
     const prepare = async sourceEntry => {
       // Retrying setup repairs interrupted browser component downloads in private storage.
       if (config.upstreamEnv?.CAMOUFOX_EXECUTABLE) {
@@ -290,25 +332,43 @@ export async function setupRuntime(config, {runCommand = runProcess, verifyBrows
         await access(config.upstreamEnv.CAMOUFOX_EXECUTABLE);
       } else {
         progress('Downloading tested browser, addons, and geographic data');
-        await runCommand(process.execPath, [path.join(path.dirname(sourceEntry), 'lib', 'camoufox-download.js')], {cwd:path.dirname(sourceEntry), env:environment(config)});
+        await runCommand(process.execPath, [path.join(path.dirname(sourceEntry), 'lib', 'camoufox-download.js')], {cwd:path.dirname(sourceEntry), env:environment(config), signal:setupSignal});
       }
-      if (verify) { progress('Verifying real browser launch'); await verifyBrowser({...config,serverEntry:sourceEntry}); }
+      if (verify) {
+        progress('Verifying real browser launch');
+        await verifyBrowser({...config,serverEntry:sourceEntry,userId:automatic ? `setup-${randomUUID()}` : config.userId},setupSignal);
+      }
     };
     if (!entry) {
-      if (await exists(runtimeDir(config))) throw new Error('Existing runtime is incomplete or incompatible. Run camofox-mcp uninstall to remove the owned installation, then setup. Profiles are preserved.');
+      const directory = runtimeDir(config);
+      const existing = await lstat(directory).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (existing && (!automatic || !existing.isDirectory() || !await ownsRuntime(directory))) {
+        throw new Error('Existing runtime is incomplete or incompatible. Run camofox-mcp uninstall to remove the owned installation, then setup. Profiles are preserved.');
+      }
       const staging = path.join(config.home, `.runtime-stage-${randomUUID()}`);
       await mkdir(staging, {mode: 0o700});
       try {
         await writeFile(path.join(staging, 'package.json'), JSON.stringify({name:'camofox-managed-runtime',private:true,version:'1.0.0',overrides:{'playwright-core':PLAYWRIGHT_VERSION}}), {mode:0o600});
         const env = {...environment(config), CAMOFOX_SKIP_DOWNLOAD: '1', npm_config_audit:'false', npm_config_fund:'false'};
         progress(`Installing ${installationName}@${UPSTREAM_VERSION} and playwright-core@${PLAYWRIGHT_VERSION} (native modules may compile)`);
-        await runCommand('npm', ['install', '--omit=dev', '--save-exact', `${installationName}@${UPSTREAM_VERSION}`], {cwd:staging, env});
+        await runCommand('npm', ['install', '--omit=dev', '--save-exact', '--registry=https://registry.npmjs.org/',
+          '--@askjo:registry=https://registry.npmjs.org/', `${installationName}@${UPSTREAM_VERSION}`], {cwd:staging, env, signal:setupSignal});
         const candidate = path.join(packageRoot(staging), 'server.js');
         if (!await compatible(candidate)) throw new Error('Installed upstream package does not match pinned runtime contract');
         await prepare(candidate);
+        setupSignal.throwIfAborted();
         await writeFile(path.join(staging, '.camofox-mcp-owned.json'), JSON.stringify({package:installationName,version:UPSTREAM_VERSION,driverVersion:PLAYWRIGHT_VERSION}), {mode:0o600});
         progress('Activating verified runtime');
-        await rename(staging, runtimeDir(config));
+        if (existing) {
+          const previous = path.join(config.home,`.runtime-previous-${randomUUID()}`);
+          await rename(directory,previous);
+          try { await rename(staging,directory); }
+          catch (error) {
+            await rename(previous,directory);
+            throw error;
+          }
+          await rm(previous,{recursive:true,force:true});
+        } else await rename(staging,directory);
       } finally { await rm(staging, {recursive:true,force:true}); }
     } else await prepare(entry);
     progress('Setup verified');
@@ -329,14 +389,19 @@ export async function runtimeStatus(config) {
   return {mode:'managed',installed:Boolean(entry),upstreamVersion:UPSTREAM_VERSION,driverVersion:entry ? await resolvedDriverVersion(entry) : undefined,requiredDriverVersion:PLAYWRIGHT_VERSION,serverEntry:entry,home:config.home,active:pending.has(config),managedDirectory:runtimeDir(config)};
 }
 
+async function ownsRuntime(directory) {
+  let marker;
+  try { marker = JSON.parse(await readFile(path.join(directory,'.camofox-mcp-owned.json'),'utf8')); } catch {}
+  return marker?.package === installationName;
+}
+
 export async function uninstallRuntime(config) {
   if (pending.has(config)) throw new Error('Stop the active runtime before uninstalling.');
   return mutationLock(config, async () => {
+    await assertNoRuntimeLeases(config);
     const directory = runtimeDir(config);
     if (!await exists(directory)) return {removed:false,profilesPreserved:true};
-    let marker;
-    try { marker = JSON.parse(await readFile(path.join(directory,'.camofox-mcp-owned.json'),'utf8')); } catch {}
-    if (marker?.package !== installationName) throw new Error('Refusing to remove runtime without plugin ownership marker');
+    if (!await ownsRuntime(directory)) throw new Error('Refusing to remove runtime without plugin ownership marker');
     await rm(directory,{recursive:true,force:true});
     return {removed:true,profilesPreserved:true};
   });

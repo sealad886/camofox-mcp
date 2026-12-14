@@ -1,8 +1,10 @@
-import { spawn } from 'node:child_process';
-import { access, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { accessSync, constants, realpathSync } from 'node:fs';
+import { access, lstat, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const manifest = JSON.parse(await readFile(path.join(pluginRoot, 'plugin.json'), 'utf8'));
@@ -11,6 +13,30 @@ export const home = path.resolve(process.env.CAMOFOX_MCP_HOME || (process.platfo
   ? path.join(os.homedir(), 'Library', 'Application Support', 'camofox-mcp')
   : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'camofox-mcp')));
 const clientRoot = path.join(home, 'client', manifest.version);
+const installer = fileURLToPath(import.meta.url);
+const installTimeoutMs = 120_000;
+const installLock = `${clientRoot}.install-lock`;
+const installLog = `${clientRoot}.install.log`;
+
+export function pluginToolchain(env = process.env, executable = process.execPath) {
+  const systemDirectories = [...(env.PATH || '').split(path.delimiter), '/opt/homebrew/bin', '/usr/local/bin'];
+  if (process.platform === 'darwin' && executable.includes('.app/Contents/')) {
+    for (const directory of new Set(systemDirectories.filter(candidate => path.isAbsolute(candidate)))) {
+      const node = path.join(directory, 'node');
+      try {
+        accessSync(path.join(directory, 'npm'), constants.X_OK);
+        if (realpathSync(node).includes('.app/Contents/')) continue;
+      } catch { continue; }
+      const nodeEnv = { ...env, PATH: [directory, env.PATH].filter(Boolean).join(path.delimiter) };
+      const result = spawnSync(node, ['--version'], { env: nodeEnv, encoding: 'utf8', timeout: 1000 });
+      if (result.status === 0 && Number(/^v(\d+)\./.exec(result.stdout.trim())?.[1]) >= 22) {
+        return { node, env: nodeEnv };
+      }
+    }
+  }
+  if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('Camofox MCP requires Node.js 22 or newer.');
+  return { node: executable, env };
+}
 
 export async function sourceEntry() {
   const root = path.resolve(pluginRoot, '..');
@@ -35,7 +61,7 @@ async function installedClient(directory = clientRoot) {
   } catch { return null; }
 }
 
-export async function ensureClient() {
+export async function ensureClient(toolchain = pluginToolchain()) {
   const entry = await sourceEntry() || await installedClient();
   if (entry) return entry;
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
@@ -51,21 +77,75 @@ export async function ensureClient() {
     throw new Error(`Camofox MCP client directory is incomplete: ${clientRoot}. Move it aside and reconnect MCP.`);
   }
 
+  await mkdir(path.dirname(clientRoot), { recursive: true, mode: 0o700 });
+  const deadline = Date.now() + installTimeoutMs + 10_000;
+  for (;;) {
+    const entry = await installedClient();
+    if (entry) return entry;
+    const lock = await lstat(installLock).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!lock || Date.now() - lock.mtimeMs > installTimeoutMs + 5_000) break;
+    if (Date.now() >= deadline) throw new Error(`Camofox npm client installation timed out. See ${installLog}.`);
+    await delay(200);
+  }
+
+  const log = await open(installLog, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | (constants.O_NOFOLLOW || 0), 0o600);
+  try {
+    const child = spawn(toolchain.node, [installer, '--install-client'], {
+      env: toolchain.env, detached: true, windowsHide: true, stdio: ['ignore', log.fd, log.fd],
+    });
+    await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+  } finally {
+    await log.close();
+  }
+  const installed = await installedClient();
+  if (!installed) throw new Error(`Camofox npm client installation failed. See ${installLog}.`);
+  return installed;
+}
+
+async function installClient(toolchain) {
+  let ownsLock = false;
+  try { await mkdir(installLock, { mode: 0o700 }); ownsLock = true; }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  try {
+    if (!ownsLock) {
+      const deadline = Date.now() + installTimeoutMs + 10_000;
+      for (;;) {
+        if (await installedClient()) return;
+        const lock = await lstat(installLock).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (!lock) return installClient(toolchain);
+        if (Date.now() - lock.mtimeMs > installTimeoutMs + 5_000) break;
+        if (Date.now() >= deadline) throw new Error('Waiting for the Camofox npm client install timed out.');
+        await delay(200);
+      }
+    }
+    if (!await installedClient()) await installFromRegistry(toolchain);
+  } finally {
+    if (ownsLock) await rm(installLock, { recursive: true, force: true });
+  }
+}
+
+async function installFromRegistry(toolchain) {
   const clients = path.dirname(clientRoot);
-  await mkdir(clients, { recursive: true, mode: 0o700 });
   const staging = await mkdtemp(path.join(clients, '.install-'));
   try {
     await writeFile(path.join(staging, 'package.json'), '{"private":true}\n', { flag: 'wx', mode: 0o600 });
     console.error(`Installing Camofox MCP client ${manifest.version} from npm.`);
     const args = [
-      'install', '--global=false', '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', '--fetch-retries=0',
+      'install', '--global=false', '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', '--prefer-offline', '--fetch-retries=0',
       '--registry=https://registry.npmjs.org/', '--@sealad886:registry=https://registry.npmjs.org/',
       '--', `${packageName}@${manifest.version}`,
     ];
     const windows = process.platform === 'win32';
     await new Promise((resolve, reject) => {
       const npm = spawn(windows ? 'cmd.exe' : 'npm', windows ? ['/d', '/c', 'npm.cmd', ...args] : args, {
-        cwd: staging, stdio: ['ignore', 'ignore', 'inherit'], timeout: 25_000, killSignal: 'SIGKILL', windowsHide: true,
+        cwd: staging, env: { ...toolchain.env, npm_config_cache: path.join(clients, '.npm-cache') }, stdio: ['ignore', 'ignore', 'inherit'], timeout: installTimeoutMs, killSignal: 'SIGKILL', windowsHide: true,
       });
       let interrupted;
       const stop = signal => {
@@ -97,6 +177,7 @@ export async function ensureClient() {
   }
 }
 
-export function checkNode() {
-  if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('Camofox MCP requires Node.js 22 or newer.');
+if (process.argv[1] && path.resolve(process.argv[1]) === installer && process.argv[2] === '--install-client') {
+  try { await installClient(pluginToolchain()); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
 }

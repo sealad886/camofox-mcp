@@ -8,13 +8,14 @@ import { ensureRuntime } from './runtime.mjs';
 import { getServiceConnection } from './service.mjs';
 import { createSettingsTools } from './settings.mjs';
 
-async function defaultRuntime(config) {
-  return (config.mode === 'managed' && await getServiceConnection(config)) || await ensureRuntime(config);
+async function defaultRuntime(config, provision) {
+  return (config.mode === 'managed' && await getServiceConnection(config)) || await ensureRuntime(config,{provision});
 }
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 
-export function createBrowserServer(config, { runtimeFactory = defaultRuntime, settingsEnv } = {}) {
+export function createBrowserServer(config, { settingsEnv, provision = false, runtimeFactory = defaultRuntime } = {}) {
+  const setup = new AbortController();
   const settings = settingsEnv && createSettingsTools(config.home, settingsEnv);
   // The Codex settings inventory can connect without the MCP Apps UI extension.
   const supportsSettings = () => settings && (
@@ -34,13 +35,14 @@ export function createBrowserServer(config, { runtimeFactory = defaultRuntime, s
   async function client() {
     if (closed) throw new Error('MCP session is closing');
     if (!backend) {
-      backend = runtimeFactory(config).then(runtime => ({ runtime, client: new BrowserClient(config, runtime) }));
+      backend = runtimeFactory(config, provision ? { signal: setup.signal } : undefined).then(runtime => ({ runtime, client: new BrowserClient(config, runtime) }));
       backend.catch(() => { backend = undefined; });
     }
     return backend;
   }
   async function close() {
     if (!closed) closed = (async () => {
+      setup.abort();
       if (backend) {
         const state = await backend.catch(() => undefined);
         if (state) {

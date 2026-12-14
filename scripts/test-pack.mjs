@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 
@@ -48,10 +50,12 @@ try {
   // Supply the already packed consumer at the npm boundary without publishing it.
   const installer = String.raw`const assert = require('node:assert/strict');
 const fs = require('node:fs');
-assert.deepEqual(process.argv.slice(2), ['install', '--global=false', '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', '--fetch-retries=0', '--registry=https://registry.npmjs.org/', '--@sealad886:registry=https://registry.npmjs.org/', '--', ${JSON.stringify(pkg.name + '@' + pkg.version)}]);
+assert.deepEqual(process.argv.slice(2), ['install', '--global=false', '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', '--prefer-offline', '--fetch-retries=0', '--registry=https://registry.npmjs.org/', '--@sealad886:registry=https://registry.npmjs.org/', '--', ${JSON.stringify(pkg.name + '@' + pkg.version)}]);
 assert.equal(JSON.parse(fs.readFileSync("package.json", "utf8")).private, true);
+assert.equal(process.env.npm_config_cache, require('node:path').join(process.env.CAMOFOX_MCP_HOME, 'client', '.npm-cache'));
 fs.appendFileSync(${JSON.stringify(calls)}, 'install\n');
 if (process.env.FIXTURE_INSTALL_FAIL === '1') process.exit(1);
+if (process.env.FIXTURE_INSTALL_DELAY === '1') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
 fs.cpSync(${JSON.stringify(path.join(consumer, 'node_modules'))}, 'node_modules', {recursive:true});
 console.log('npm fixture output must stay off the MCP transport');
 `;
@@ -66,7 +70,7 @@ console.log('npm fixture output must stay off the MCP transport');
   await assert.rejects(run(process.execPath, launchArgs, { cwd: temporary, env: { ...coldEnv, FIXTURE_INSTALL_FAIL: '1' }, timeout: 10_000 }),
     error => error.code === 1 && /npm.*failed/i.test(error.stderr) && !error.stdout);
   assert.equal(await readFile(calls, 'utf8'), 'install\n');
-  assert.deepEqual(await readdir(path.join(coldHome, 'client')), []);
+  assert.deepEqual(await readdir(path.join(coldHome, 'client')), [pkg.version + '.install.log']);
   const previous = path.join(coldHome, 'client', '0.0.0-previous');
   await mkdir(previous);
   await writeFile(path.join(previous, 'previous-install'), 'preserve for rollback');
@@ -108,6 +112,30 @@ console.log('npm fixture output must stay off the MCP transport');
   assert.equal(reopened.structuredContent.values.requestTimeoutMs, 25000);
   assert.equal(reopened.structuredContent.values.sessionKey, 'packed-check');
   assert.equal(await readFile(calls, 'utf8'), 'install\ninstall\n', 'Warm startup must not invoke npm');
+  if (process.platform !== 'win32') {
+    await client.close();
+    const interrupted = path.join(temporary, 'interrupted-home');
+    const child = spawn(process.execPath, launchArgs, {
+      env: { ...coldEnv, CAMOFOX_MCP_HOME: interrupted, FIXTURE_INSTALL_DELAY: '1' },
+      stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    const ended = once(child, 'close');
+    try {
+      for (let attempt = 0; attempt < 160 && (await readFile(calls, 'utf8')).split('install').length < 4; attempt++) {
+        await delay(25);
+      }
+      assert.equal(await readFile(calls, 'utf8'), 'install\ninstall\ninstall\n');
+    } finally {
+      child.kill('SIGTERM');
+      await ended;
+    }
+    const manifest = path.join(interrupted, 'client', pkg.version, 'node_modules', '@sealad886', 'camofox-mcp', 'package.json');
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (await access(manifest).then(() => true, () => false)) break;
+      await delay(25);
+    }
+    assert.equal(JSON.parse(await readFile(manifest, 'utf8')).version, pkg.version);
+  }
   console.log(`Packed ${names.length} files; CLI help, client install failure and retry, warm launch, ${tools.tools.length} browser tools, and settings persistence passed without a browser.`);
 } finally {
   await client?.close();
