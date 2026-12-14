@@ -21,11 +21,27 @@ function bool(env, name, fallback = false) {
   throw new Error(`${name} must be true or false`);
 }
 
-export function loadConfig(env = process.env) {
+export const runtimeLimits = {
+  requestTimeoutMs: ['CAMOFOX_MCP_REQUEST_TIMEOUT_MS', 45000, 300000, 'Request timeout (ms)'],
+  startupTimeoutMs: ['CAMOFOX_MCP_STARTUP_TIMEOUT_MS', 30000, 300000, 'Browser startup timeout (ms)'],
+  maxResponseBytes: ['CAMOFOX_MCP_MAX_RESPONSE_BYTES', 8 * 1024 * 1024, 100 * 1024 * 1024, 'Maximum response size (bytes)'],
+  maxArtifactBytes: ['CAMOFOX_MCP_MAX_ARTIFACT_BYTES', 20 * 1024 * 1024, 1024 * 1024 * 1024, 'Maximum artifact size (bytes)'],
+  maxArtifacts: ['CAMOFOX_MCP_MAX_ARTIFACTS', 200, 10000, 'Maximum saved artifacts'],
+  maxArtifactTotalBytes: ['CAMOFOX_MCP_MAX_ARTIFACT_TOTAL_BYTES', 200 * 1024 * 1024, 10 * 1024 * 1024 * 1024, 'Total artifact storage (bytes)'],
+  maxSessions: ['CAMOFOX_MCP_MAX_SESSIONS', 10, 1000, 'Maximum sessions'],
+  maxTabsPerSession: ['CAMOFOX_MCP_MAX_TABS_PER_SESSION', 10, 1000, 'Maximum tabs per session'],
+  maxTabsGlobal: ['CAMOFOX_MCP_MAX_TABS_GLOBAL', 30, 10000, 'Maximum tabs across sessions'],
+};
+
+export function configHome(env) {
   const defaultHome = process.platform === 'darwin'
     ? path.join(os.homedir(), 'Library', 'Application Support', 'camofox-mcp')
     : path.join(env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'camofox-mcp');
-  const home = path.resolve(env.CAMOFOX_MCP_HOME || defaultHome);
+  return path.resolve(env.CAMOFOX_MCP_HOME || defaultHome);
+}
+
+export function loadConfig(env = process.env) {
+  const home = configHome(env);
   let baseUrl;
   if (env.CAMOFOX_BASE_URL) {
     let url;
@@ -51,15 +67,8 @@ export function loadConfig(env = process.env) {
     sessionKey: env.CAMOFOX_SESSION_KEY || 'default', persistent: Boolean(env.CAMOFOX_USER_ID),
     accessKey: env.CAMOFOX_ACCESS_KEY || '', apiKey: env.CAMOFOX_API_KEY || '', adminKey: env.CAMOFOX_ADMIN_KEY || '',
     allowAdmin: bool(env, 'CAMOFOX_MCP_ALLOW_ADMIN'),
-    requestTimeoutMs: integer(env, 'CAMOFOX_MCP_REQUEST_TIMEOUT_MS', 45000, 300000),
-    maxResponseBytes: integer(env, 'CAMOFOX_MCP_MAX_RESPONSE_BYTES', 8 * 1024 * 1024, 100 * 1024 * 1024),
-    maxArtifactBytes: integer(env, 'CAMOFOX_MCP_MAX_ARTIFACT_BYTES', 20 * 1024 * 1024, 1024 * 1024 * 1024),
-    maxArtifacts: integer(env, 'CAMOFOX_MCP_MAX_ARTIFACTS', 200, 10000),
-    maxArtifactTotalBytes: integer(env, 'CAMOFOX_MCP_MAX_ARTIFACT_TOTAL_BYTES', 200 * 1024 * 1024, 10 * 1024 * 1024 * 1024),
-    startupTimeoutMs: integer(env, 'CAMOFOX_MCP_STARTUP_TIMEOUT_MS', 30000, 300000),
-    maxSessions: integer(env, 'CAMOFOX_MCP_MAX_SESSIONS', 10, 1000),
-    maxTabsPerSession: integer(env, 'CAMOFOX_MCP_MAX_TABS_PER_SESSION', 10, 1000),
-    maxTabsGlobal: integer(env, 'CAMOFOX_MCP_MAX_TABS_GLOBAL', 30, 10000),
+    ...Object.fromEntries(Object.entries(runtimeLimits).map(([key, [name, fallback, max]]) =>
+      [key, integer(env, name, fallback, max)])),
     artifactDir: path.join(home, 'artifacts'), uploadsDir: path.join(home, 'uploads'), cookiesDir: path.join(home, 'cookies'),
     serverEntry: env.CAMOFOX_SERVER_ENTRY ? path.resolve(env.CAMOFOX_SERVER_ENTRY) : undefined,
     upstreamEnv,

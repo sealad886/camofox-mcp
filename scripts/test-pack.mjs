@@ -21,7 +21,7 @@ try {
   const { stdout } = await run(npm, ['pack', '--json', '--ignore-scripts', '--pack-destination', temporary]);
   const [packed] = JSON.parse(stdout);
   const names = packed.files.map(file => file.path);
-  for (const required of ['src/cli.mjs', 'plugin/plugin.json', 'plugin/.codex-plugin/plugin.json', 'plugin/.claude-plugin/plugin.json', 'plugin/.mcp.json', 'plugin/mcp.json', 'plugin/scripts/setup.mjs', 'plugin/scripts/launch.mjs', 'plugin/scripts/runtime-paths.mjs', 'plugin/skills/camofox/SKILL.md', 'docs/api/camofox-1.18.1.openapi.json', 'vendor/CAMOFOX-LICENSE', 'README.md', 'SECURITY.md', 'LICENSE']) assert(names.includes(required), `Packed artifact missing ${required}`);
+  for (const required of ['src/cli.mjs', 'src/settings.mjs', 'plugin/plugin.json', 'plugin/.codex-plugin/plugin.json', 'plugin/.claude-plugin/plugin.json', 'plugin/.mcp.json', 'plugin/mcp.json', 'plugin/scripts/setup.mjs', 'plugin/scripts/launch.mjs', 'plugin/scripts/runtime-paths.mjs', 'plugin/skills/camofox/SKILL.md', 'docs/api/camofox-1.18.1.openapi.json', 'vendor/CAMOFOX-LICENSE', 'README.md', 'SECURITY.md', 'LICENSE']) assert(names.includes(required), `Packed artifact missing ${required}`);
   for (const name of names) assert(!/(^|\/)(?:\.git|\.agent-sync|\.claude|node_modules|\.env)(?:\/|$)|^skills\/|\.pem$|\.key$/.test(name), `Unexpected private/development artifact: ${name}`);
   const rootPackage = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
   const runtimeHome = path.join(temporary, 'runtime-home');
@@ -54,8 +54,26 @@ try {
   client = new Client({ name: 'packed-consumer-smoke', version: '1.0.0' }, { capabilities: {} });
   await client.connect(transport, { timeout: 15_000 });
   const tools = await client.listTools({}, { timeout: 15_000 });
-  assert(tools.tools.length > 0, 'Packed client returned no MCP tools');
-  console.log(`Packed ${names.length} files; isolated npm install, CLI help, standalone plugin missing-setup behavior, Claude-declared MCP initialization, and ${tools.tools.length} tools passed without a browser.`);
+  assert.equal(tools.tools.length, 46);
+  assert.equal(client.getServerCapabilities().extensions?.['openai/settings'], undefined);
+  await client.close();
+  const codex = JSON.parse(await readFile(path.join(standalone, '.mcp.json'), 'utf8')).mcpServers.camofox;
+  transport = new StdioClientTransport({ command: codex.command, args: codex.args, cwd: standalone, env, stderr: 'pipe' });
+  client = new Client({ name: 'codex-mcp-client', version: '1.0.0' });
+  await client.connect(transport, { timeout: 15_000 });
+  const { readTool, updateTool } = client.getServerCapabilities().extensions['openai/settings'];
+  const initial = await client.callTool({ name: readTool, arguments: {} });
+  assert.equal(initial.structuredContent.values.requestTimeoutMs, 45000);
+  const saved = await client.callTool({ name: updateTool, arguments: { set: { requestTimeoutMs: 25000, sessionKey: 'packed-check' } } });
+  assert.equal(saved.structuredContent.values.requestTimeoutMs, 25000);
+  await client.close();
+  transport = new StdioClientTransport({ command: codex.command, args: codex.args, cwd: standalone, env, stderr: 'pipe' });
+  client = new Client({ name: 'codex-mcp-client', version: '1.0.0' });
+  await client.connect(transport, { timeout: 15_000 });
+  const reopened = await client.callTool({ name: readTool, arguments: {} });
+  assert.equal(reopened.structuredContent.values.requestTimeoutMs, 25000);
+  assert.equal(reopened.structuredContent.values.sessionKey, 'packed-check');
+  console.log(`Packed ${names.length} files; isolated npm install, CLI help, standalone plugin missing-setup behavior, ${tools.tools.length} browser tools, and Codex settings persistence passed without a browser.`);
 } finally {
   await client?.close();
   await transport?.close();

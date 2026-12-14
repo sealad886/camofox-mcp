@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { loadConfig } from './config.mjs';
+import { configHome, loadConfig } from './config.mjs';
+import { loadSavedSettings, settingsEnvironment } from './settings.mjs';
 import { setupRuntime, ensureRuntime, runtimeStatus, uninstallRuntime } from './runtime.mjs';
 import { BrowserClient } from './client.mjs';
 import { serve } from './server.mjs';
@@ -15,9 +16,14 @@ async function main() {
   if (!['setup', 'serve', 'start', 'stop', 'status', 'doctor', 'upgrade', 'uninstall'].includes(command)) throw new Error(`Unknown command: ${command}`);
   const allowed = command === 'start' ? ['--foreground'] : command === 'doctor' ? ['--browser'] : [];
   if (args.some(arg => !allowed.includes(arg)) || new Set(args).size !== args.length) throw new Error(`Unknown option for ${command}`);
-  const config = loadConfig();
+  const env = process.env;
+  const config = loadConfig(['serve', 'start'].includes(command)
+    ? settingsEnvironment(env, loadSavedSettings(configHome(env))) : env);
   const output = value => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
-  if (command === 'serve') { await serve(config); return; }
+  if (command === 'serve') {
+    await serve(config, { settingsEnv: env });
+    return;
+  }
   if (command === 'setup' || command === 'upgrade') {
     console.error('Preparing pinned Camofox runtime and browser components. Initial download can take several minutes.');
     const { serviceStatus } = await import('./service.mjs');

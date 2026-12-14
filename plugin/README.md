@@ -42,6 +42,18 @@ MCP startup uses already-installed components. The first browser operation start
 
 ## Configuration and support
 
+In Codex, open **Camofox Browser → Settings** after setup. Set the session
+group, request timeout, response and artifact limits, and managed-browser
+startup and tab limits. Reconnect MCP after saving. Browser capacity changes
+apply when starting a new managed browser. If you use the CLI background
+service, stop and start that service when you are ready to apply its limits.
+
+Settings are stored locally in the Camofox data directory. Nonempty
+environment overrides take precedence and hide their corresponding controls.
+Use your MCP environment for existing-server connections, credentials, saved
+profile selection, and proxy configuration. Copilot and Claude Code support
+the same browser tools and environment configuration.
+
 See the [complete CLI and configuration guide](https://github.com/sealad886/camofox-mcp#readme) for lifecycle commands, existing-server connections, authentication, proxy settings, persistent profiles, limits, and troubleshooting. Browser challenges or MFA may need a person to establish a login; the plugin does not provision an interactive VNC desktop.
 
 The standalone [camofox-mcp repository](https://github.com/sealad886/camofox-mcp) owns this package. The marketplace distributes a matching copy of its `plugin/` directory; runtime fixes and version changes belong in that repository first. The plugin pins `@sealad886/camofox-mcp` to its manifest version and never silently follows npm latest.
