@@ -126,6 +126,18 @@ Uploads refer to the **server's filesystem** and must be inside its configured u
 
 ### Configuration and limits
 
+After plugin setup, open **Camofox Browser → Settings** in Codex to set the
+session group and the limits below. Reconnect MCP after saving. Managed
+browser capacity changes take effect when the managed browser starts.
+If you started the background service with `camofox-mcp start`, restart that
+service when you are ready to apply its new limits. An existing external
+service applies its own browser capacity.
+
+Settings are saved in `settings.json` in the Camofox data directory. A
+nonempty environment variable overrides its saved setting. The settings
+screen omits overridden fields. Server addresses, credentials, saved
+profiles, and upstream proxy options are configured through the environment.
+
 | Setting | Default |
 | --- | --- |
 | `CAMOFOX_MCP_REQUEST_TIMEOUT_MS` | 45,000 ms |
