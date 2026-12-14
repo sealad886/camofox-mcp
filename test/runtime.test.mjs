@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, copyFile, readFile, rm, access } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig } from '../src/config.mjs';
+import { loadConfig, UPSTREAM_VERSION } from '../src/config.mjs';
 import { ensureRuntime, runtimeStatus, setupRuntime, uninstallRuntime } from '../src/runtime.mjs';
 
 async function driverFixture(root,version='1.58.2') {
@@ -16,7 +16,7 @@ async function fixture(t, mode) {
   t.after(() => rm(home, {recursive:true, force:true}));
   const source = path.join(home, 'source'); await mkdir(source);
   await copyFile(new URL('./fixtures/runtime-child.mjs', import.meta.url), path.join(source, 'server.mjs'));
-  await writeFile(path.join(source, 'package.json'), JSON.stringify({name:'@askjo/camofox-browser',version:'1.18.1'}));
+  await writeFile(path.join(source, 'package.json'), JSON.stringify({name:'@askjo/camofox-browser',version:UPSTREAM_VERSION}));
   await driverFixture(source);
   return loadConfig({CAMOFOX_MCP_HOME:home,CAMOFOX_SERVER_ENTRY:path.join(source,'server.mjs'),CAMOFOX_MCP_STARTUP_TIMEOUT_MS:'1000',PROXY_CITY: mode || ''});
 }
@@ -61,13 +61,13 @@ test('setup writes a pinned installation then uninstall preserves profiles', asy
     if (args.includes('install')) {
       const root = path.join(options.cwd,'node_modules/@askjo/camofox-browser');
       await mkdir(path.join(root,'lib'),{recursive:true});
-      await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:'1.18.1'}));
+      await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:UPSTREAM_VERSION}));
       await driverFixture(root);
       await copyFile(new URL('./fixtures/runtime-child.mjs',import.meta.url),path.join(root,'server.js'));
     }
   };
   await setupRuntime(config,{runCommand,verifyBrowser:false});
-  assert.ok(calls.some(call=>call.args.includes('@askjo/camofox-browser@1.18.1')));
+  assert.ok(calls.some(call=>call.args.includes(`@askjo/camofox-browser@${UPSTREAM_VERSION}`)));
   assert.equal((await runtimeStatus(config)).installed,true);
   await mkdir(path.join(config.home,'profiles'),{recursive:true});
   await writeFile(path.join(config.home,'profiles','saved.json'),'login');
@@ -104,7 +104,7 @@ test('failed component setup never activates a candidate runtime', async t => {
     if (!args.includes('install')) throw new Error('component download interrupted');
     const root = path.join(options.cwd,'node_modules/@askjo/camofox-browser');
     await mkdir(root,{recursive:true});
-    await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:'1.18.1'}));
+    await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:UPSTREAM_VERSION}));
     await driverFixture(root);
     await copyFile(new URL('./fixtures/runtime-child.mjs',import.meta.url),path.join(root,'server.js'));
   };
@@ -170,7 +170,7 @@ test('setup pins the tested browser protocol driver in npm overrides', async t=>
     const manifest=JSON.parse(await readFile(path.join(options.cwd,'package.json'),'utf8'));
     assert.equal(manifest.overrides?.['playwright-core'],'1.58.2');
     const root=path.join(options.cwd,'node_modules/@askjo/camofox-browser'); await mkdir(root,{recursive:true});
-    await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:'1.18.1'}));
+    await writeFile(path.join(root,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:UPSTREAM_VERSION}));
     await driverFixture(options.cwd);
     await copyFile(new URL('./fixtures/runtime-child.mjs',import.meta.url),path.join(root,'server.js'));
   };

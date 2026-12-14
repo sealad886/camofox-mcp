@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, copyFile, readFile, lstat, symlink, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { loadConfig } from '../src/config.mjs';
+import { loadConfig, UPSTREAM_VERSION } from '../src/config.mjs';
 import { startService, stopService, serviceStatus, getServiceConnection, SERVICE_IDENTITY, SERVICE_VERSION } from '../src/service.mjs';
 
 async function fixture(t) {
   const home = await mkdtemp(path.join(os.tmpdir(), 'camofox-service-'));
   const source = path.join(home,'source'); await mkdir(source);
   await copyFile(new URL('./fixtures/runtime-child.mjs',import.meta.url),path.join(source,'server.mjs'));
-  await writeFile(path.join(source,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:'1.18.1'}));
+  await writeFile(path.join(source,'package.json'),JSON.stringify({name:'@askjo/camofox-browser',version:UPSTREAM_VERSION}));
   await mkdir(path.join(source,'node_modules','playwright-core'),{recursive:true});
   await writeFile(path.join(source,'node_modules','playwright-core','package.json'),JSON.stringify({name:'playwright-core',version:'1.58.2'}));
   const config = loadConfig({CAMOFOX_MCP_HOME:home,CAMOFOX_SERVER_ENTRY:path.join(source,'server.mjs'),CAMOFOX_MCP_STARTUP_TIMEOUT_MS:'2000'});

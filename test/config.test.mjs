@@ -5,7 +5,7 @@ import { loadConfig, UPSTREAM_VERSION } from '../src/config.mjs';
 test('defaults to private managed runtime and isolated identities', () => {
   const a = loadConfig({}); const b = loadConfig({});
   assert.equal(a.mode, 'managed');
-  assert.equal(UPSTREAM_VERSION, '1.18.1');
+  assert.equal(UPSTREAM_VERSION, '1.19.0');
   assert.equal(a.persistent, false);
   assert.notEqual(a.userId, b.userId);
   assert.equal(a.requestTimeoutMs, 45000);
