@@ -69,7 +69,7 @@ There are **46 operations**: 40 in upstream OpenAPI and six source-discovered ad
 - Canonical click accepts `ref` or `selector`; the documented `doubleClick` and `coordinates` fields are ignored. Compatibility act exposes real double-click behavior.
 - Canonical type accepts `mode: fill|keyboard`, `delay`, `submit`, and `pressEnter`. Upstream documentation's `clear` is ignored. Fill replaces content; keyboard mode types into focus and may omit selector/ref.
 - Compatibility act supports exactly `click`, `type`, `press`, `scroll`, `scrollIntoView`, `hover`, `wait`, and `close`. Unsupported advertised kinds must be rejected rather than silently passed through.
-- `GET /vnc/status` and `GET storage_state` require the upstream VNC plugin; `DELETE storage_state` requires persistence; transcript requires the YouTube plugin. Managed default installation need not provision a Linux graphical desktop on every platform. A missing route is a capability error with the configuration prerequisite, not an MCP server crash. Exported storage contains credentials and must be treated as a sensitive private artifact.
+- `GET /vnc/status` requires the upstream VNC plugin. Storage export is a core route on Camofox 1.19.0 and can require the VNC plugin on older external servers; `DELETE storage_state` requires persistence; transcript requires the YouTube plugin. Managed default installation need not provision a Linux graphical desktop on every platform. A missing route is a capability error with the configuration prerequisite, not an MCP server crash. Exported storage contains credentials and must be treated as a sensitive private artifact.
 
 ## Authentication and administration
 

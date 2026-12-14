@@ -74,7 +74,7 @@ Use the executable's absolute path if your client has a different `PATH` from yo
 
 The [tool contract](docs/api/mcp-contract.md) lists every operation and its REST mapping. Tool schemas validate inputs and preserve session identity. Take a fresh snapshot after navigation or a stale-reference error, and follow `hasMore` / `nextOffset` to retrieve the rest of a paginated snapshot.
 
-`wait` waits for page readiness. Hover and double-click use the upstream `act` operation. Source-backed API details are recorded in [`supplemental.json`](docs/api/supplemental.json). VNC and storage-export routes require their corresponding upstream plugins; Camofox MCP does not provision a VNC desktop.
+`wait` waits for page readiness. Hover and double-click use the upstream `act` operation. Source-backed API details are recorded in [`supplemental.json`](docs/api/supplemental.json). VNC routes depend on the upstream VNC plugin. Camofox MCP does not provision a VNC desktop.
 
 ## Run a headless service
 
@@ -93,9 +93,17 @@ camofox-mcp uninstall             # remove the runtime; preserve profiles and ar
 
 Managed services bind to `127.0.0.1`, use private access, cookie, and admin credentials, and disable crash telemetry. Closing an MCP connection stops the service it owns and closes its temporary session. A connection using a separately started service leaves that service running.
 
-The runtime uses **Camofox 1.18.1**, **Camoufox 152.0.4-beta.30**, and **Playwright 1.58.2**. These versions are pinned together for browsing and saved-state restoration. Setup can reuse compatible Homebrew components; incompatible installations remain untouched. Set `CAMOUFOX_EXECUTABLE` to reuse an existing complete, compatible browser bundle.
+The runtime uses **Camofox 1.19.0**, **Camoufox 152.0.4-beta.30**, and **Playwright 1.58.2**. These versions are pinned together for browsing and saved-state restoration. Setup can reuse compatible Homebrew components; incompatible installations remain untouched. Set `CAMOUFOX_EXECUTABLE` to reuse an existing complete, compatible browser bundle.
 
 If startup is interrupted, `status` reports stale state and preserves `service.json`. Inspect the previous instance before moving stale metadata or lock directories aside. The CLI verifies ownership through its authenticated control channel rather than using saved PIDs to terminate processes.
+
+### Upgrade an existing managed runtime
+
+When a plugin update changes the upstream pin, stop any running managed service
+with `camofox-mcp stop` and close active Camofox sessions. Run
+`camofox-mcp uninstall` to remove the previous owned runtime, then run
+`camofox-mcp setup` for the new pin and reconnect MCP. Uninstall preserves saved
+profiles, settings, and artifacts.
 
 ### Connect an existing Camofox server
 

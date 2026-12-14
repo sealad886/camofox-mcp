@@ -32,7 +32,9 @@ On the first MCP connection after installation or update, the plugin fetches its
 exact matching npm client automatically. Open **Camofox Browser → Settings**
 after MCP connects. For managed browsing, ask **“Set up Camofox and check
 browser health.”** The [Camofox skill](skills/camofox/SKILL.md) runs the setup
-script to prepare the pinned server and browser engine.
+script to prepare the pinned server and browser engine. If setup reports an
+older managed runtime, follow the [runtime upgrade steps](https://github.com/sealad886/camofox-mcp#upgrade-an-existing-managed-runtime)
+to replace it and keep saved profiles and artifacts.
 
 Node.js 22 or newer and npm are required. Managed setup supports macOS and Linux; Linux needs Firefox-compatible system libraries. Windows clients can connect to an existing Camofox service. Initial setup downloads several hundred megabytes and may need native build tools when no SQLite prebuilt binary is available.
 

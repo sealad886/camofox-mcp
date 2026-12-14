@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
-export const UPSTREAM_VERSION = '1.18.1';
+export const UPSTREAM_VERSION = '1.19.0';
 export const PLAYWRIGHT_VERSION = '1.58.2';
 
 function integer(env, name, fallback, max) {
