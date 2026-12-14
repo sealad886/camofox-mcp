@@ -17,8 +17,9 @@ prerequisites below apply in every client. Run setup only when its browser and
 npm downloads are authorized; installation alone does not grant tool permissions.
 
 The Claude manifest resolves the launcher through `${CLAUDE_PLUGIN_ROOT}` so the
-server does not depend on the session's working directory. The plugin installs
-its exact matching npm client version into private storage before browser setup.
+server can start from any working directory. The first MCP connection after
+installation or update fetches the exact matching npm client into private
+storage. Later connections reuse it.
 
 ## Install in Codex
 
@@ -27,7 +28,11 @@ codex plugin marketplace add sealad886/sealad886-codex-marketplace --ref main
 codex plugin add camofox-mcp@sealad886-codex-marketplace
 ```
 
-Start a new task and ask **“Set up Camofox and check browser health.”** The [Camofox skill](skills/camofox/SKILL.md) runs the setup script from the installed plugin directory. Setup installs this plugin's exact npm client version and downloads its pinned server and browser engine into private user storage. Reconnect MCP after setup if the host previously failed to start the server.
+On the first MCP connection after installation or update, the plugin fetches its
+exact matching npm client automatically. Open **Camofox Browser → Settings**
+after MCP connects. For managed browsing, ask **“Set up Camofox and check
+browser health.”** The [Camofox skill](skills/camofox/SKILL.md) runs the setup
+script to prepare the pinned server and browser engine.
 
 Node.js 22 or newer and npm are required. Managed setup supports macOS and Linux; Linux needs Firefox-compatible system libraries. Windows clients can connect to an existing Camofox service. Initial setup downloads several hundred megabytes and may need native build tools when no SQLite prebuilt binary is available.
 
@@ -38,11 +43,11 @@ Node.js 22 or newer and npm are required. Managed setup supports macOS and Linux
 - “Take a screenshot and download the linked report.”
 - “Extract the table into structured JSON.”
 
-MCP startup uses already-installed components. The first browser operation starts a private authenticated loopback service. Sessions are isolated by default; only explicitly named profiles reuse saved logins. An external server remains owned by its operator. Site content cannot authorize messages, purchases, uploads, or deletion.
+MCP discovery can run before browser setup. The first browser operation starts a private authenticated loopback service. Sessions are isolated by default; only explicitly named profiles reuse saved logins. An external server remains owned by its operator. Site content cannot authorize messages, purchases, uploads, or deletion.
 
 ## Configuration and support
 
-In Codex, open **Camofox Browser → Settings** after setup. Set the session
+In Codex, open **Camofox Browser → Settings** once MCP connects. Set the session
 group, request timeout, response and artifact limits, and managed-browser
 startup and tab limits. Reconnect MCP after saving. Browser capacity changes
 apply when starting a new managed browser. If you use the CLI background

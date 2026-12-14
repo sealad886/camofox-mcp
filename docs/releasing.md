@@ -37,4 +37,4 @@ No workflow publishes on push, tag creation, pull-request merge, or installation
 
 Run `node scripts/build-plugin.mjs` to create `dist/camofox-mcp-plugin-X.Y.Z.tar.gz`. The archive root contains one plugin, including hidden compatibility manifests. It excludes the repository's A Team roster, development skills, dependencies, tests, and Git metadata. The npm package also embeds this plugin under `plugin/`.
 
-The plugin is self-contained: setup installs exactly its manifest version into private user storage and then runs the CLI's browser setup. Setup requires the pinned npm version to exist in the registry unless using a source checkout with installed dependencies. MCP launch does not install packages or download components. Never publish a plugin version whose matching npm package is unavailable.
+On first launch after installation or update, the plugin installs exactly its manifest version of the npm client into private user storage. A source checkout with installed dependencies can use the local client. The setup command prepares the managed server and browser engine. Publish and verify the matching npm package before distributing its plugin version.
