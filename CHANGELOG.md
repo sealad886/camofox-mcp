@@ -5,7 +5,6 @@
 
 ### Features
 
-* **settings:** configure Camofox from plugin settings ([1961ddc](https://github.com/sealad886/camofox-mcp/commit/1961ddcfcfb4e45427deb24ef152d8dd1db6ab17))
 * **settings:** configure Camofox from plugin settings ([abeda48](https://github.com/sealad886/camofox-mcp/commit/abeda48c1624d41718e703ce92d9cc4604ee78b4))
 
 ## [0.1.3](https://github.com/sealad886/camofox-mcp/compare/v0.1.2...v0.1.3) (2026-12-05)
