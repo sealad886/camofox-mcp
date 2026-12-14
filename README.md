@@ -29,7 +29,7 @@ Then ask your agent:
 
 > Set up Camofox and check browser health.
 
-The plugin's setup skill installs its matching CLI version and browser components into private storage. A global CLI installation is optional when using the plugin. Setup runs once; ordinary MCP connections reuse the installed components. If a connection started before setup finished, reconnect it afterward.
+When the client first connects after plugin installation or update, the plugin installs its exact matching CLI version from npm into private storage. Later connections reuse that copy. A global CLI installation is optional. The setup skill prepares the pinned server and browser engine for managed browsing. If the first MCP connection fails, reconnect after restoring access to the npm registry.
 
 The plugin includes browsing guidance, setup and launch scripts, and stdio MCP configuration. Its source lives in [`plugin/`](plugin/).
 
