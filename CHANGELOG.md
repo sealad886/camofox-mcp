@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/sealad886/camofox-mcp/compare/v0.1.6...v0.1.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* **plugin:** install Camofox runtimes directly from npm ([02bbdd3](https://github.com/sealad886/camofox-mcp/commit/02bbdd3878312021c2f01bcc80dc061800efa939))
+
 ## [0.1.6](https://github.com/sealad886/camofox-mcp/compare/v0.1.5...v0.1.6) (2026-12-14)
 
 
