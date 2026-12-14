@@ -7,6 +7,10 @@
 
 * **plugin:** install Camofox runtimes directly from npm ([02bbdd3](https://github.com/sealad886/camofox-mcp/commit/02bbdd3878312021c2f01bcc80dc061800efa939))
 
+The marketplace launcher installs the npm client and its dependencies from the
+public npm registry. The first managed browser operation installs the pinned
+AskJo runtime and fetches missing engine assets from the upstream release.
+
 ## [0.1.6](https://github.com/sealad886/camofox-mcp/compare/v0.1.5...v0.1.6) (2026-12-14)
 
 
