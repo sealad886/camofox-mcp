@@ -5,7 +5,6 @@
 
 ### Features
 
-* **plugin:** provision the matching npm client on first launch ([5c2f781](https://github.com/sealad886/camofox-mcp/commit/5c2f781eb59c1a9921fe6231f489beb11e292f10))
 * **plugin:** provision the matching npm client on first launch ([f0d0639](https://github.com/sealad886/camofox-mcp/commit/f0d0639d3dbea2bbe6cab625230c979a8d1fcf9b))
 
 ## [0.1.4](https://github.com/sealad886/camofox-mcp/compare/v0.1.3...v0.1.4) (2026-12-14)
